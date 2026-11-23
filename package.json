@@ -1,0 +1,27 @@
+{
+  "name": "stakdash",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local cockpit for the Staksmith harness + Obsidian second brain. Runs on 127.0.0.1 and uses your Claude subscription. Depends on an installed Staksmith.",
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dashboard": "npm run build -w client && npm run start -w server",
+    "build": "npm run build -w client",
+    "start": "npm run start -w server",
+    "dev": "concurrently -k -n server,client -c blue,green \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "test": "npm test -w server",
+    "typecheck": "npm run typecheck -w server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
