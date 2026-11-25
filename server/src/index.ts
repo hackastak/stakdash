@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import os from 'node:os'
 import express, { type Express } from 'express'
+import { collectBrainStats, type BrainStats } from './brain-stats'
 import { collectHarnessStats, type HarnessStats } from './harness-stats'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -22,6 +23,7 @@ export interface AppDeps {
   vaultPath?: string
   staksmithPath?: string
   collectHarnessStats?: (staksmithPath: string) => Promise<HarnessStats>
+  collectBrainStats?: (vaultPath: string) => Promise<BrainStats>
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -30,6 +32,7 @@ export function createApp(deps: AppDeps = {}): Express {
   const vaultPath = deps.vaultPath ?? VAULT_PATH
   const staksmithPath = deps.staksmithPath ?? STAKSMITH_PATH
   const collect = deps.collectHarnessStats ?? collectHarnessStats
+  const collectBrain = deps.collectBrainStats ?? collectBrainStats
 
   const app = express()
   app.use(express.json())
@@ -54,13 +57,20 @@ export function createApp(deps: AppDeps = {}): Express {
     }
   })
 
-  // TODO (Phase 1): scan the vault for PARA counts, inbox backlog, 7-day activity, orphans.
-  app.get('/api/stats/brain', (_req, res) => {
-    res.json({
-      ok: true,
-      todo: 'Scan vault for PARA counts, inbox backlog, recent activity, orphans',
-      vaultPath,
-    })
+  app.get('/api/stats/brain', async (_req, res) => {
+    try {
+      const stats = await collectBrain(vaultPath)
+      if (!stats.ok && stats.total === null) {
+        res.status(503).json(stats)
+        return
+      }
+      res.json(stats)
+    } catch (error) {
+      res.status(500).json({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
   })
 
   const clientDist = path.resolve(__dirname, '../../client/dist')

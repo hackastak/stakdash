@@ -52,7 +52,7 @@ stakdash/
 
 ## Status
 
-**Phase 1, in progress.** The dev/build/serve pipeline and the two-panel shell are in place. `GET /api/stats/harness` wraps `status.js --json`, `harness-audit.js --format json`, and `catalog.js` and returns their JSON (plus a summary projected from those payloads). `/api/stats/brain` is still a placeholder. The SPA panels, refresh control, and parity check are the remaining Phase 1 items.
+**Phase 1, in progress.** The dev/build/serve pipeline and the two-panel shell are in place. `GET /api/stats/harness` wraps `status.js --json`, `harness-audit.js --format json`, and `catalog.js`. `GET /api/stats/brain` scans the vault for PARA counts, inbox backlog, 7-day activity, and backlinks-style orphans. The SPA panels, refresh control, and parity check are the remaining Phase 1 items.
 
 ---
 
