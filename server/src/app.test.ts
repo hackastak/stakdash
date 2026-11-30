@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import type { BrainStats } from './brain-stats'
 import type { HarnessStats } from './harness-stats'
+import type { MomentumStats } from './momentum-stats'
 import { createApp, type AppDeps } from './index'
 
 function stats(overrides: Partial<HarnessStats> = {}): HarnessStats {
@@ -44,7 +45,12 @@ async function withServer(
   run: (baseUrl: string) => Promise<void>,
   extra: Partial<AppDeps> = {},
 ) {
-  const app = createApp({ staksmithPath: '/opt/staksmith', collectHarnessStats, ...extra })
+  const app = createApp({
+    staksmithPath: '/opt/staksmith',
+    collectHarnessStats,
+    collectMomentum: async () => momentum(),
+    ...extra,
+  })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const address = server.address() as AddressInfo
@@ -112,6 +118,26 @@ test('GET /api/stats/harness returns 500 when collection throws', async () => {
   )
 })
 
+function momentum(overrides: Partial<MomentumStats> = {}): MomentumStats {
+  return {
+    ok: true,
+    error: null,
+    weekId: '2026-W49',
+    previousWeekId: '2026-W48',
+    generatedAt: '2026-11-30T00:00:00.000Z',
+    highThreshold: 10,
+    live: { totalCommits: 2, activeRepos: 1, tasksCompleted: 1, tasksPending: 11, repos: [] },
+    projects: [{ name: 'Stakdash', pending: 11, completed: 1, high: true }],
+    cached: null,
+    sources: {
+      repos: { script: 'scripts/scan-repos.sh', args: ['--from-notes', '2026-W49'], ok: true, error: null },
+      tasks: { script: 'scripts/scan-vault-tasks.sh', args: ['--week', '2026-W49'], ok: true, error: null },
+      cache: { path: null, ok: false, error: 'missing' },
+    },
+    ...overrides,
+  }
+}
+
 function brain(overrides: Partial<BrainStats> = {}): BrainStats {
   return {
     ok: true,
@@ -150,11 +176,13 @@ test('GET /api/stats/brain returns the vault scan', async () => {
     async (baseUrl) => {
       const res = await fetch(`${baseUrl}/api/stats/brain`)
       assert.equal(res.status, 200)
-      const body = (await res.json()) as BrainStats
+      const body = (await res.json()) as BrainStats & { momentum: MomentumStats }
       assert.equal(body.ok, true)
       assert.equal(body.total, 4)
       assert.equal(body.inboxBacklog, 1)
       assert.equal(body.orphans?.count, 2)
+      assert.equal(body.momentum.weekId, '2026-W49')
+      assert.equal(body.momentum.projects[0]?.high, true)
     },
     {
       vaultPath: '/notes',

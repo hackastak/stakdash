@@ -6,7 +6,7 @@ Local **cockpit** for the [Staksmith](https://github.com/hackastak/staksmith) ha
 - **Own repo, depends on installed Staksmith:** the server wraps Staksmith's scripts (`status.js`, `harness-audit.js`, `catalog.js`, the state store) and shells out to headless `claude -p`.
 - **Scope:** Staksmith repo + vault only. See the PRD for the full spec.
 
-> **Spec:** `~/Developer/staksmith/docs/prd/harness-interface-dashboard.md`
+> **Spec:** `docs/prd/harness-interface-dashboard.md`
 > **Build plan + backlog:** `~/Developer/My_Notes/1. Projects/Stakdash/`
 
 ## Prerequisites
@@ -41,6 +41,7 @@ Copy `.env.example` to `.env` to override defaults:
 | `PORT` | `7373` | Server + dashboard port. |
 | `VAULT_PATH` | `~/Developer/My_Notes` | Obsidian vault to scan for second-brain stats. |
 | `STAKSMITH_PATH` | `~/Developer/staksmith` | Staksmith checkout whose scripts provide harness stats. |
+| `MOMENTUM_SKILL_PATH` | `$STAKSMITH_PATH/skills/weekly-momentum-report` | Skill whose scan scripts supply weekly momentum. |
 
 ## Structure
 
@@ -52,7 +53,7 @@ stakdash/
 
 ## Status
 
-**Phase 1, in progress.** The harness panel renders live catalog counts, the 7-category audit stoplight, recent skill runs, active sessions, and install/governance health from `GET /api/stats/harness`. Hooks are counted from `hooks/hooks.json` because `catalog.js` does not emit them. The second-brain panel is still raw JSON. Refresh control and the parity check remain.
+**Phase 1, in progress.** The harness panel renders live catalog counts, the 7-category audit stoplight, recent skill runs, active sessions, and install/governance health. The second-brain panel renders note totals, a PARA bar, inbox count, per-project todo backlog (high above 10 open todos), orphans, 7-day activity, and weekly momentum. Live momentum shells out to `scan-repos.sh --from-notes` and `scan-vault-tasks.sh --week` for the current ISO week; the cached block is `last-report.json` and is labeled when it is not the previous week. Refresh control and the parity check remain.
 
 ---
 

@@ -4,6 +4,7 @@ import os from 'node:os'
 import express, { type Express } from 'express'
 import { collectBrainStats, type BrainStats } from './brain-stats'
 import { collectHarnessStats, type HarnessStats } from './harness-stats'
+import { collectMomentumStats, type MomentumStats } from './momentum-stats'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -24,6 +25,7 @@ export interface AppDeps {
   staksmithPath?: string
   collectHarnessStats?: (staksmithPath: string) => Promise<HarnessStats>
   collectBrainStats?: (vaultPath: string) => Promise<BrainStats>
+  collectMomentum?: (staksmithPath: string) => Promise<MomentumStats>
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -33,6 +35,8 @@ export function createApp(deps: AppDeps = {}): Express {
   const staksmithPath = deps.staksmithPath ?? STAKSMITH_PATH
   const collect = deps.collectHarnessStats ?? collectHarnessStats
   const collectBrain = deps.collectBrainStats ?? collectBrainStats
+  const collectMomentum =
+    deps.collectMomentum ?? ((root: string) => collectMomentumStats({ staksmithPath: root }))
 
   const app = express()
   app.use(express.json())
@@ -59,12 +63,13 @@ export function createApp(deps: AppDeps = {}): Express {
 
   app.get('/api/stats/brain', async (_req, res) => {
     try {
-      const stats = await collectBrain(vaultPath)
+      const [stats, momentum] = await Promise.all([collectBrain(vaultPath), collectMomentum(staksmithPath)])
+      const body = { ...stats, momentum }
       if (!stats.ok && stats.total === null) {
-        res.status(503).json(stats)
+        res.status(503).json(body)
         return
       }
-      res.json(stats)
+      res.json(body)
     } catch (error) {
       res.status(500).json({
         ok: false,
