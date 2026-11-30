@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { collectHarnessStats, type ScriptRunner } from './harness-stats'
+import { collectHarnessStats, countHookCommands, type ScriptRunner } from './harness-stats'
 
 const statusPayload = {
   dbPath: '/tmp/state.db',
@@ -118,6 +118,33 @@ test('a script that exits without JSON is reported and does not fail the other s
   assert.match(stats.sources.status.error ?? '', /not JSON|database locked/)
   assert.equal(stats.summary?.catalog.agents, 22)
   assert.equal(stats.summary?.audit?.overallScore, 62)
+})
+
+test('hooks count comes from hooks.json when catalog.js omits hooks', async () => {
+  const run = runnerReturning({
+    'scripts/status.js': { stdout: JSON.stringify(statusPayload) },
+    'scripts/harness-audit.js': { stdout: JSON.stringify(auditPayload) },
+    'scripts/ci/catalog.js': { stdout: JSON.stringify(catalogPayload) },
+  })
+  const hooksJson = JSON.stringify({
+    hooks: {
+      PreToolUse: [{ hooks: [{ type: 'command' }, { type: 'command' }] }],
+      Stop: [{ hooks: [{ type: 'command' }] }],
+    },
+  })
+
+  const stats = await collectHarnessStats('/opt/staksmith', {
+    run,
+    pathExists: (target) => target.endsWith('hooks/hooks.json') || target === '/opt/staksmith' || target.endsWith('.js'),
+    readFile: (target) => {
+      assert.equal(target, '/opt/staksmith/hooks/hooks.json')
+      return hooksJson
+    },
+  })
+
+  assert.equal(countHookCommands(JSON.parse(hooksJson)), 3)
+  assert.equal(stats.summary?.catalog.hooks, 3)
+  assert.equal(stats.summary?.catalog.hooksSource, 'hooks.json')
 })
 
 test('missing Staksmith checkout does not spawn scripts', async () => {

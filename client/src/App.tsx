@@ -1,33 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-
-type Stats = Record<string, unknown>
-
-function useStats(path: string) {
-  const [data, setData] = useState<Stats | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const res = await fetch(path)
-      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-      setData((await res.json()) as Stats)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setLoading(false)
-    }
-  }, [path])
-
-  // Load on mount only — refresh is manual (no background polling).
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  return { data, error, loading, reload: load }
-}
+import { HarnessPanel } from './HarnessPanel'
+import { useStats } from './useStats'
 
 function Panel({ title, path }: { title: string; path: string }) {
   const { data, error, loading, reload } = useStats(path)
@@ -60,11 +32,11 @@ export default function App() {
       <header className="border-b border-slate-200 dark:border-slate-700">
         <div className="mx-auto max-w-5xl px-4 py-4">
           <h1 className="text-xl font-bold">stakdash</h1>
-          <p className="text-sm text-slate-500">Harness &amp; second-brain cockpit — Phase 1 scaffold</p>
+          <p className="text-sm text-slate-500">Harness &amp; second-brain cockpit</p>
         </div>
       </header>
-      <main className="mx-auto grid max-w-5xl gap-5 px-4 py-6 md:grid-cols-2">
-        <Panel title="Harness" path="/api/stats/harness" />
+      <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
+        <HarnessPanel />
         <Panel title="Second brain" path="/api/stats/brain" />
       </main>
     </div>

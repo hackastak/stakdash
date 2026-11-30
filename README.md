@@ -52,7 +52,7 @@ stakdash/
 
 ## Status
 
-**Phase 1, in progress.** The dev/build/serve pipeline and the two-panel shell are in place. `GET /api/stats/harness` wraps `status.js --json`, `harness-audit.js --format json`, and `catalog.js`. `GET /api/stats/brain` scans the vault for PARA counts, inbox backlog, 7-day activity, and backlinks-style orphans. The SPA panels, refresh control, and parity check are the remaining Phase 1 items.
+**Phase 1, in progress.** The harness panel renders live catalog counts, the 7-category audit stoplight, recent skill runs, active sessions, and install/governance health from `GET /api/stats/harness`. Hooks are counted from `hooks/hooks.json` because `catalog.js` does not emit them. The second-brain panel is still raw JSON. Refresh control and the parity check remain.
 
 ---
 

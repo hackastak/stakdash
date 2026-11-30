@@ -24,6 +24,8 @@ export interface HarnessSummary {
     skills: number | null
     commands: number | null
     agents: number | null
+    hooks: number | null
+    hooksSource: 'catalog' | 'hooks.json' | null
   }
   audit: {
     scope: string | null
@@ -124,14 +126,58 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return null
 }
 
-function readCount(catalog: unknown, key: 'skills' | 'commands' | 'agents'): number | null {
+function readCount(catalog: unknown, key: 'skills' | 'commands' | 'agents' | 'hooks'): number | null {
   const root = asRecord(catalog)
   const section = asRecord(root?.catalog)
   const entry = asRecord(section?.[key])
   return typeof entry?.count === 'number' ? entry.count : null
 }
 
-function summarize(status: unknown, audit: unknown, catalog: unknown): HarnessSummary {
+function hookCommandsIn(value: unknown): number {
+  if (!Array.isArray(value)) return 0
+  return value.reduce((sum, entry) => {
+    const hooks = asRecord(entry)?.hooks
+    return sum + (Array.isArray(hooks) ? hooks.length : 0)
+  }, 0)
+}
+
+/** Count command entries in hooks.json. catalog.js does not emit a hooks count. */
+export function countHookCommands(data: unknown): number | null {
+  const root = asRecord(data)
+  if (!root) return null
+  const hooks = root.hooks && typeof root.hooks === 'object' ? root.hooks : data
+  if (Array.isArray(hooks)) return hookCommandsIn(hooks)
+  const record = asRecord(hooks)
+  if (!record) return null
+  let total = 0
+  for (const matchers of Object.values(record)) total += hookCommandsIn(matchers)
+  return total
+}
+
+function readHooksCount(
+  staksmithPath: string,
+  catalog: unknown,
+  pathExists: (target: string) => boolean,
+  readFile: (target: string) => string,
+): { hooks: number | null; hooksSource: 'catalog' | 'hooks.json' | null } {
+  const fromCatalog = readCount(catalog, 'hooks')
+  if (fromCatalog !== null) return { hooks: fromCatalog, hooksSource: 'catalog' }
+
+  const hooksPath = path.join(staksmithPath, 'hooks', 'hooks.json')
+  if (!pathExists(hooksPath)) return { hooks: null, hooksSource: null }
+  try {
+    return { hooks: countHookCommands(JSON.parse(readFile(hooksPath))), hooksSource: 'hooks.json' }
+  } catch {
+    return { hooks: null, hooksSource: null }
+  }
+}
+
+function summarize(
+  status: unknown,
+  audit: unknown,
+  catalog: unknown,
+  hooks: { hooks: number | null; hooksSource: 'catalog' | 'hooks.json' | null },
+): HarnessSummary {
   const statusRecord = asRecord(status)
   const auditRecord = asRecord(audit)
   const categories = asRecord(auditRecord?.categories)
@@ -142,6 +188,8 @@ function summarize(status: unknown, audit: unknown, catalog: unknown): HarnessSu
       skills: readCount(catalog, 'skills'),
       commands: readCount(catalog, 'commands'),
       agents: readCount(catalog, 'agents'),
+      hooks: hooks.hooks,
+      hooksSource: hooks.hooksSource,
     },
     audit: auditRecord
       ? {
@@ -235,10 +283,15 @@ async function runOne(
 
 export async function collectHarnessStats(
   staksmithPath: string,
-  options: { run?: ScriptRunner; pathExists?: (target: string) => boolean } = {},
+  options: {
+    run?: ScriptRunner
+    pathExists?: (target: string) => boolean
+    readFile?: (target: string) => string
+  } = {},
 ): Promise<HarnessStats> {
   const run = options.run ?? runNodeScript
   const pathExists = options.pathExists ?? ((target: string) => fs.existsSync(target))
+  const readFile = options.readFile ?? ((target: string) => fs.readFileSync(target, 'utf8'))
   const generatedAt = new Date().toISOString()
 
   if (!pathExists(staksmithPath)) {
@@ -278,7 +331,7 @@ export async function collectHarnessStats(
     status,
     audit,
     catalog,
-    summary: summarize(status, audit, catalog),
+    summary: summarize(status, audit, catalog, readHooksCount(staksmithPath, catalog, pathExists, readFile)),
     sources,
   }
 }
