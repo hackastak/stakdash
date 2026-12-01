@@ -124,6 +124,49 @@ test('projectHarnessPanel maps live catalog, audit, runs, sessions, and health',
   assert.deepEqual(model.warnings, ['catalog: exit 1: doc drift'])
 })
 
+test('skill runs and installations are not cut shorter than the source window', () => {
+  const runs = Array.from({ length: 9 }, (_, index) => ({
+    id: `run-${index}`,
+    skillId: `skill-${index}`,
+    outcome: 'success',
+    createdAt: '2026-11-30T12:00:00.000Z',
+  }))
+  const installations = Array.from({ length: 9 }, (_, index) => ({
+    targetId: `target-${index}`,
+    status: 'healthy',
+    targetRoot: `/opt/${index}`,
+  }))
+  const model = projectHarnessPanel({
+    ...payload,
+    summary: {
+      ...payload.summary,
+      skillRuns: { windowSize: 20, summary: { successRate: 100, failureRate: 0 }, recent: runs },
+      installHealth: {
+        status: 'healthy',
+        totalCount: 9,
+        healthyCount: 9,
+        warningCount: 0,
+        installations,
+      },
+    },
+  })
+
+  assert.equal(model.skillRuns.windowLabel, 'Skill runs (last 20)')
+  assert.equal(model.skillRuns.recent.length, 9)
+
+  const capped = projectHarnessPanel({
+    ...payload,
+    summary: {
+      ...payload.summary,
+      skillRuns: { windowSize: 2, summary: { successRate: 100, failureRate: 0 }, recent: runs },
+    },
+  })
+  assert.equal(capped.skillRuns.windowLabel, 'Skill runs (last 2)')
+  assert.equal(capped.skillRuns.recent.length, 2)
+  assert.equal(model.install.summary, '9 healthy · 0 warning · 9 recorded')
+  assert.equal(model.install.items.length, 9)
+})
+
 test('a missing summary does not invent counts', () => {
   const model = projectHarnessPanel({ ok: false, error: 'Staksmith checkout not found', summary: null, sources: null })
   assert.equal(model.error, 'Staksmith checkout not found')

@@ -186,7 +186,10 @@ function auditLights(summary: Record<string, unknown> | null): HarnessPanelModel
 function skillRuns(summary: Record<string, unknown> | null): HarnessPanelModel['skillRuns'] {
   const section = asRecord(summary?.skillRuns)
   const stats = asRecord(section?.summary)
-  const recent = asArray(section?.recent).slice(0, 8).map((entry) => {
+  const windowSize = num(section?.windowSize)
+  const rows = asArray(section?.recent)
+  const visible = windowSize === null ? rows : rows.slice(0, windowSize)
+  const recent = visible.map((entry) => {
     const row = asRecord(entry)
     const outcome = text(row?.outcome) ?? 'unknown'
     const skill = text(row?.skillId) ?? 'unknown skill'
@@ -200,7 +203,6 @@ function skillRuns(summary: Record<string, unknown> | null): HarnessPanelModel['
       detail: text(row?.failureReason) ?? text(row?.taskDescription),
     }
   })
-  const windowSize = num(section?.windowSize)
   return {
     windowLabel: windowSize === null ? 'Recent skill runs' : `Skill runs (last ${windowSize})`,
     successRate: rate(stats?.successRate),
@@ -239,16 +241,14 @@ function install(summary: Record<string, unknown> | null): HarnessPanelModel['in
     tone,
     summary:
       total === null ? 'Install health unavailable' : `${healthy ?? 0} healthy · ${warning ?? 0} warning · ${total} recorded`,
-    items: asArray(section?.installations)
-      .slice(0, 8)
-      .map((entry) => {
-        const row = asRecord(entry)
-        return {
-          id: text(row?.targetId) ?? 'target',
-          status: text(row?.status) ?? 'unknown',
-          root: text(row?.targetRoot) ?? 'unknown root',
-        }
-      }),
+    items: asArray(section?.installations).map((entry) => {
+      const row = asRecord(entry)
+      return {
+        id: text(row?.targetId) ?? 'target',
+        status: text(row?.status) ?? 'unknown',
+        root: text(row?.targetRoot) ?? 'unknown root',
+      }
+    }),
   }
 }
 
