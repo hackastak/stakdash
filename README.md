@@ -53,7 +53,7 @@ stakdash/
 
 ## Status
 
-**Phase 1, in progress.** The harness panel renders live catalog counts, the 7-category audit stoplight, recent skill runs, active sessions, and install/governance health. The second-brain panel renders note totals, a PARA bar, inbox count, per-project todo backlog (high above 10 open todos), orphans, 7-day activity, and weekly momentum. Live momentum shells out to `scan-repos.sh --from-notes` and `scan-vault-tasks.sh --week` for the current ISO week; the cached block is `last-report.json` and is labeled when it is not the previous week. Refresh control and the parity check remain.
+**Phase 1 complete.** The harness panel renders live catalog counts, the 7-category audit stoplight, recent skill runs, active sessions, and install/governance health. The second-brain panel renders note totals, a PARA bar, inbox count, per-project todo backlog (high above 10 open todos), orphans, 7-day activity, and weekly momentum. Live momentum shells out to `scan-repos.sh --from-notes` and `scan-vault-tasks.sh --week` for the current ISO week; the cached block is `last-report.json` and is labeled when it is not the previous week. Refresh is manual. Displayed counts are checked against those sources by `server/src/panel-parity.integration.test.ts`.
 
 ---
 
