@@ -7,7 +7,7 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/harness-stats.test.ts src/brain-stats.test.ts src/momentum-stats.test.ts src/app.test.ts src/harness-stats.integration.test.ts src/panel-parity.integration.test.ts"
+    "test": "tsx --test src/harness-stats.test.ts src/brain-stats.test.ts src/momentum-stats.test.ts src/app.test.ts src/run-skill.test.ts src/catalog.test.ts src/harness-stats.integration.test.ts src/panel-parity.integration.test.ts"
   },
   "dependencies": {
     "express": "^4.21.1"

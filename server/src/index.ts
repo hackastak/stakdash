@@ -5,6 +5,8 @@ import express, { type Express } from 'express'
 import { collectBrainStats, type BrainStats } from './brain-stats'
 import { collectHarnessStats, type HarnessStats } from './harness-stats'
 import { collectMomentumStats, type MomentumStats } from './momentum-stats'
+import { runClaudeProcess, validatePrompt, type ClaudeRunner } from './run-skill'
+import { collectCatalog as collectCatalogItems, type CatalogResult } from './catalog'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -26,6 +28,9 @@ export interface AppDeps {
   collectHarnessStats?: (staksmithPath: string) => Promise<HarnessStats>
   collectBrainStats?: (vaultPath: string) => Promise<BrainStats>
   collectMomentum?: (staksmithPath: string) => Promise<MomentumStats>
+  runClaude?: ClaudeRunner
+  runCwd?: string
+  collectCatalog?: (staksmithPath: string) => Promise<CatalogResult>
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -37,6 +42,9 @@ export function createApp(deps: AppDeps = {}): Express {
   const collectBrain = deps.collectBrainStats ?? collectBrainStats
   const collectMomentum =
     deps.collectMomentum ?? ((root: string) => collectMomentumStats({ staksmithPath: root }))
+  const runClaude = deps.runClaude ?? runClaudeProcess
+  const runCwd = deps.runCwd ?? staksmithPath
+  const collectCatalog = deps.collectCatalog ?? ((root: string) => collectCatalogItems(root))
 
   const app = express()
   app.use(express.json())
@@ -75,6 +83,44 @@ export function createApp(deps: AppDeps = {}): Express {
         ok: false,
         error: error instanceof Error ? error.message : String(error),
       })
+    }
+  })
+
+  app.get('/api/catalog', async (_req, res) => {
+    try {
+      const catalog = await collectCatalog(staksmithPath)
+      res.status(catalog.ok ? 200 : 503).json(catalog)
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error instanceof Error ? error.message : String(error), items: [] })
+    }
+  })
+
+  app.post('/api/run', async (req, res) => {
+    const check = validatePrompt((req.body as { prompt?: unknown } | undefined)?.prompt)
+    if (!check.ok) {
+      res.status(400).json({ ok: false, error: check.error })
+      return
+    }
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+    })
+
+    const send = (event: unknown) => {
+      res.write(`data: ${JSON.stringify(event)}\n\n`)
+    }
+
+    const controller = new AbortController()
+    req.on('close', () => controller.abort())
+
+    try {
+      await runClaude({ prompt: check.prompt, cwd: runCwd, signal: controller.signal }, send)
+    } catch (error) {
+      send({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+    } finally {
+      res.end()
     }
   })
 

@@ -1,4 +1,5 @@
 import { BrainPanel } from './BrainPanel'
+import { CommandConsole } from './CommandConsole'
 import { HarnessPanel } from './HarnessPanel'
 
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
         </div>
       </header>
       <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
+        <CommandConsole />
         <HarnessPanel />
         <BrainPanel />
       </main>
