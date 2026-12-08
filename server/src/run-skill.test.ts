@@ -3,7 +3,8 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import test from 'node:test'
 import { createApp, type AppDeps } from './index'
-import { normalizeEvent, type ClaudeRunner, type NormalizedEvent } from './run-skill'
+import { claudeArgs, normalizeEvent, type ClaudeRunner, type NormalizedEvent } from './run-skill'
+import { permissionArgs } from './write-policy'
 
 // --- normalizeEvent: pure mapping from raw stream-json to the SSE contract ---
 
@@ -153,6 +154,76 @@ test('POST /api/run rejects a missing or empty prompt with 400', async () => {
     },
     { runClaude: scriptedRunner([]) },
   )
+})
+
+test('POST /api/run refuses a bulk action without confirmation and never starts the run', async () => {
+  let ran = false
+  await withServer(
+    async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: '/staksmith:inbox-organize' }),
+      })
+      assert.equal(res.status, 409)
+      const json = (await res.json()) as { ok: boolean; error: string; requiresConfirm: boolean }
+      assert.equal(json.ok, false)
+      assert.equal(json.requiresConfirm, true)
+      assert.match(json.error, /confirm/i)
+    },
+    {
+      runClaude: async () => {
+        ran = true
+      },
+    },
+  )
+  assert.equal(ran, false)
+})
+
+test('POST /api/run treats only a literal true as confirmation', async () => {
+  await withServer(
+    async (baseUrl) => {
+      for (const confirmed of ['true', 1, 'yes', null]) {
+        const res = await fetch(`${baseUrl}/api/run`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ prompt: '/staksmith:inbox-organize', confirmed }),
+        })
+        assert.equal(res.status, 409, String(confirmed))
+        await res.text()
+      }
+    },
+    { runClaude: scriptedRunner([]) },
+  )
+})
+
+test('POST /api/run runs a confirmed bulk action', async () => {
+  let seenPrompt = ''
+  await withServer(
+    async (baseUrl) => {
+      const res = await fetch(`${baseUrl}/api/run`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: '/staksmith:inbox-organize', confirmed: true }),
+      })
+      assert.equal(res.status, 200)
+      assert.deepEqual(parseSse(await res.text()), [{ kind: 'text', text: 'moved' }])
+    },
+    {
+      runClaude: async (options, onEvent) => {
+        seenPrompt = options.prompt
+        onEvent({ kind: 'text', text: 'moved' })
+      },
+    },
+  )
+  assert.equal(seenPrompt, '/staksmith:inbox-organize')
+})
+
+test('claudeArgs passes the prompt, stream flags, and the write policy', () => {
+  const args = claudeArgs('/staksmith:status')
+  assert.deepEqual(args.slice(0, 2), ['-p', '/staksmith:status'])
+  assert.ok(args.includes('stream-json'))
+  for (const arg of permissionArgs()) assert.ok(args.includes(arg), `missing ${arg}`)
 })
 
 test('POST /api/run emits an error event when the runner fails', async () => {

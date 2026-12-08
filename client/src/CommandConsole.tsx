@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  classifyRunRejection,
   filterCatalog,
   parseSseBuffer,
   type CatalogItem,
@@ -19,9 +20,11 @@ interface RunState {
   session: string | null
   status: string | null
   error: string | null
+  /** Set when the server asks for a pre-run confirm on a bulk action. */
+  confirm: string | null
 }
 
-const IDLE: RunState = { running: false, output: '', session: null, status: null, error: null }
+const IDLE: RunState = { running: false, output: '', session: null, status: null, error: null, confirm: null }
 
 export function CommandConsole() {
   const [items, setItems] = useState<CatalogItem[]>([])
@@ -68,7 +71,7 @@ export function CommandConsole() {
     }
   }
 
-  const start = async () => {
+  const start = async (confirmed = false) => {
     const body = prompt.trim()
     if (!body || run.running) return
     const controller = new AbortController()
@@ -79,12 +82,16 @@ export function CommandConsole() {
       const res = await fetch('/api/run', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ prompt: body }),
+        body: JSON.stringify(confirmed ? { prompt: body, confirmed: true } : { prompt: body }),
         signal: controller.signal,
       })
       if (!res.ok) {
-        const err = (await res.json().catch(() => null)) as { error?: string } | null
-        throw new Error(err?.error ?? `${res.status} ${res.statusText}`)
+        const rejection = classifyRunRejection(res.status, await res.json().catch(() => null))
+        if (rejection.kind === 'confirm') {
+          state = { ...state, confirm: rejection.message }
+          return
+        }
+        throw new Error(rejection.message)
       }
       const reader = res.body?.getReader()
       if (!reader) throw new Error('No response stream')
@@ -112,6 +119,12 @@ export function CommandConsole() {
 
   const stop = () => abortRef.current?.abort()
 
+  // A confirm applies to the exact prompt the server flagged; editing it voids the confirm.
+  const changePrompt = (next: string) => {
+    setPrompt(next)
+    setRun((prev) => (prev.confirm ? { ...prev, confirm: null } : prev))
+  }
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">
       <header className="mb-4">
@@ -136,7 +149,7 @@ export function CommandConsole() {
             {filtered.map((item) => (
               <li key={item.invocation}>
                 <button
-                  onClick={() => setPrompt(item.invocation)}
+                  onClick={() => changePrompt(item.invocation)}
                   className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-700"
                 >
                   <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${TYPE_BADGE[item.type]}`}>
@@ -153,7 +166,7 @@ export function CommandConsole() {
         <div className="flex flex-col">
           <textarea
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => changePrompt(e.target.value)}
             placeholder="Pick an item or type a prompt…"
             rows={3}
             className="mb-2 w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm dark:border-slate-600 dark:bg-slate-900"
@@ -177,6 +190,27 @@ export function CommandConsole() {
             {run.status && <span className="text-xs text-slate-500">{run.status}</span>}
             {run.session && <span className="truncate text-xs text-slate-400">session {run.session.slice(0, 8)}</span>}
           </div>
+          {run.confirm && (
+            <div
+              role="alertdialog"
+              aria-label="Confirm bulk action"
+              className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200"
+            >
+              <span className="flex-1">{run.confirm}</span>
+              <button
+                onClick={() => void start(true)}
+                className="rounded-md bg-amber-600 px-3 py-1 text-sm font-medium text-white hover:bg-amber-700"
+              >
+                Run anyway
+              </button>
+              <button
+                onClick={() => setRun(IDLE)}
+                className="rounded-md border border-amber-300 px-3 py-1 text-sm hover:bg-amber-100 dark:border-amber-700 dark:hover:bg-amber-900"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
           {run.error && <p className="mb-2 text-sm text-red-600 dark:text-red-400">{run.error}</p>}
           <pre className="min-h-[6rem] flex-1 overflow-auto rounded-md bg-slate-50 p-3 text-xs whitespace-pre-wrap dark:bg-slate-900">
             {run.output || (run.running ? '…' : 'Output appears here.')}

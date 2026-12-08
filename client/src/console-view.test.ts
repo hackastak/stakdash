@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterCatalog, parseSseBuffer, renderOutput, type CatalogItem } from './console-view.ts'
+import { classifyRunRejection, filterCatalog, parseSseBuffer, renderOutput, type CatalogItem } from './console-view.ts'
 
 const ITEMS: CatalogItem[] = [
   { type: 'command', name: 'code-review', invocation: '/staksmith:code-review' },
@@ -66,4 +66,22 @@ test('renderOutput prefers streamed text, falling back to the result', () => {
     'done',
   )
   assert.equal(renderOutput([{ kind: 'init', sessionId: null, model: null }]), '')
+})
+
+// --- classifyRunRejection: a 409 asks for confirmation, anything else is an error ---
+
+test('classifyRunRejection turns a 409 requiresConfirm into a confirm request', () => {
+  assert.deepEqual(
+    classifyRunRejection(409, { ok: false, requiresConfirm: true, error: 'Bulk action. Confirm to run it.' }),
+    { kind: 'confirm', message: 'Bulk action. Confirm to run it.' },
+  )
+})
+
+test('classifyRunRejection treats other failures as errors', () => {
+  assert.deepEqual(classifyRunRejection(400, { ok: false, error: 'prompt must not be empty' }), {
+    kind: 'error',
+    message: 'prompt must not be empty',
+  })
+  assert.deepEqual(classifyRunRejection(409, { ok: false, error: 'conflict' }), { kind: 'error', message: 'conflict' })
+  assert.deepEqual(classifyRunRejection(500, null), { kind: 'error', message: 'Request failed (500)' })
 })

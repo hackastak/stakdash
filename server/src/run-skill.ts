@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { permissionArgs } from './write-policy'
 
 /**
  * Normalized events streamed to the console over SSE. This is the stable
@@ -109,18 +110,22 @@ export function normalizeEvent(raw: unknown): NormalizedEvent | null {
 }
 
 const CLAUDE_BIN = process.env.CLAUDE_BIN ?? 'claude'
-const CLAUDE_ARGS = ['--output-format', 'stream-json', '--verbose']
+const STREAM_ARGS = ['--output-format', 'stream-json', '--verbose']
+
+/** Full argv for a headless run: prompt, stream flags, and the write policy. */
+export function claudeArgs(prompt: string): string[] {
+  return ['-p', prompt, ...STREAM_ARGS, ...permissionArgs()]
+}
 
 /**
- * Real runner: spawns `claude -p <prompt> --output-format stream-json --verbose`
- * in the given cwd, splits the NDJSON stream line by line, and forwards each
+ * Real runner: spawns `claude` with `claudeArgs(prompt)` in the given cwd, splits the NDJSON stream line by line, and forwards each
  * normalized event. No shell is used, so the prompt cannot inject commands.
  */
 export const runClaudeProcess: ClaudeRunner = (options, onEvent) =>
   new Promise<void>((resolve) => {
     let child: ReturnType<typeof spawn>
     try {
-      child = spawn(CLAUDE_BIN, ['-p', options.prompt, ...CLAUDE_ARGS], {
+      child = spawn(CLAUDE_BIN, claudeArgs(options.prompt), {
         cwd: options.cwd,
         env: process.env,
         stdio: ['ignore', 'pipe', 'pipe'],

@@ -6,6 +6,7 @@ import { collectBrainStats, type BrainStats } from './brain-stats'
 import { collectHarnessStats, type HarnessStats } from './harness-stats'
 import { collectMomentumStats, type MomentumStats } from './momentum-stats'
 import { runClaudeProcess, validatePrompt, type ClaudeRunner } from './run-skill'
+import { requiresConfirm } from './write-policy'
 import { collectCatalog as collectCatalogItems, type CatalogResult } from './catalog'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -96,9 +97,18 @@ export function createApp(deps: AppDeps = {}): Express {
   })
 
   app.post('/api/run', async (req, res) => {
-    const check = validatePrompt((req.body as { prompt?: unknown } | undefined)?.prompt)
+    const body = req.body as { prompt?: unknown; confirmed?: unknown } | undefined
+    const check = validatePrompt(body?.prompt)
     if (!check.ok) {
       res.status(400).json({ ok: false, error: check.error })
+      return
+    }
+    if (requiresConfirm(check.prompt) && body?.confirmed !== true) {
+      res.status(409).json({
+        ok: false,
+        requiresConfirm: true,
+        error: 'This is a bulk action that moves, deletes, or rewrites many files. Confirm to run it.',
+      })
       return
     }
 

@@ -70,3 +70,17 @@ export function renderOutput(events: ConsoleEvent[]): string {
   const result = events.find((e): e is Extract<ConsoleEvent, { kind: 'result' }> => e.kind === 'result')
   return result?.result ?? ''
 }
+
+export type RunRejection = { kind: 'confirm'; message: string } | { kind: 'error'; message: string }
+
+/**
+ * Decide what a non-2xx /api/run response means. The server answers a bulk
+ * action sent without `confirmed: true` with 409 + `requiresConfirm`; the
+ * console asks the user and resends. Every other failure is shown as an error.
+ */
+export function classifyRunRejection(status: number, body: unknown): RunRejection {
+  const record = body && typeof body === 'object' ? (body as { error?: unknown; requiresConfirm?: unknown }) : null
+  const message = typeof record?.error === 'string' ? record.error : `Request failed (${status})`
+  if (status === 409 && record?.requiresConfirm === true) return { kind: 'confirm', message }
+  return { kind: 'error', message }
+}
