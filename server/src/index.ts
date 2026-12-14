@@ -1,13 +1,14 @@
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import os from 'node:os'
-import express, { type Express } from 'express'
+import express, { type Express, type NextFunction, type Request, type Response } from 'express'
 import { collectBrainStats, type BrainStats } from './brain-stats'
 import { collectHarnessStats, type HarnessStats } from './harness-stats'
 import { collectMomentumStats, type MomentumStats } from './momentum-stats'
 import { runClaudeProcess, validatePrompt, type ClaudeRunner } from './run-skill'
 import { requiresConfirm } from './write-policy'
 import { collectCatalog as collectCatalogItems, type CatalogResult } from './catalog'
+import { appendFeedback, parseFeedback } from './feedback'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -20,6 +21,7 @@ export function expandHome(p: string): string {
 
 export const VAULT_PATH = expandHome(process.env.VAULT_PATH ?? '~/Developer/My_Notes')
 export const STAKSMITH_PATH = expandHome(process.env.STAKSMITH_PATH ?? '~/Developer/staksmith')
+export const FEEDBACK_PATH = expandHome(process.env.FEEDBACK_PATH ?? '~/.claude/stakdash/feedback.jsonl')
 
 export interface AppDeps {
   host?: string
@@ -32,6 +34,7 @@ export interface AppDeps {
   runClaude?: ClaudeRunner
   runCwd?: string
   collectCatalog?: (staksmithPath: string) => Promise<CatalogResult>
+  feedbackPath?: string
 }
 
 export function createApp(deps: AppDeps = {}): Express {
@@ -46,6 +49,7 @@ export function createApp(deps: AppDeps = {}): Express {
   const runClaude = deps.runClaude ?? runClaudeProcess
   const runCwd = deps.runCwd ?? staksmithPath
   const collectCatalog = deps.collectCatalog ?? ((root: string) => collectCatalogItems(root))
+  const feedbackPath = deps.feedbackPath ?? FEEDBACK_PATH
 
   const app = express()
   app.use(express.json())
@@ -96,6 +100,21 @@ export function createApp(deps: AppDeps = {}): Express {
     }
   })
 
+  app.post('/api/feedback', async (req, res) => {
+    const parsed = parseFeedback(req.body)
+    if (!parsed.ok) {
+      res.status(400).json({ ok: false, error: parsed.error })
+      return
+    }
+    try {
+      const feedback = await appendFeedback(feedbackPath, parsed.value)
+      res.status(201).json({ ok: true, feedback })
+    } catch (error) {
+      console.error('feedback: failed to store record', error)
+      res.status(500).json({ ok: false, error: 'Could not save feedback. Check the server log.' })
+    }
+  })
+
   app.post('/api/run', async (req, res) => {
     const body = req.body as { prompt?: unknown; confirmed?: unknown } | undefined
     const check = validatePrompt(body?.prompt)
@@ -132,6 +151,26 @@ export function createApp(deps: AppDeps = {}): Express {
     } finally {
       res.end()
     }
+  })
+
+  // Body-parser failures (malformed JSON, oversized body) would otherwise hit
+  // Express's default HTML error page, which includes a stack trace with paths.
+  app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      next(err)
+      return
+    }
+    const type = (err as { type?: unknown } | null)?.type
+    if (type === 'entity.parse.failed') {
+      res.status(400).json({ ok: false, error: 'Request body must be valid JSON' })
+      return
+    }
+    if (type === 'entity.too.large') {
+      res.status(413).json({ ok: false, error: 'Request body is too large' })
+      return
+    }
+    console.error('unhandled request error', err)
+    res.status(500).json({ ok: false, error: 'Internal server error' })
   })
 
   const clientDist = path.resolve(__dirname, '../../client/dist')
