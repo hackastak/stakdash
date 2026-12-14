@@ -7,7 +7,8 @@ Local **cockpit** for the [Staksmith](https://github.com/hackastak/staksmith) ha
 - **Scope:** Staksmith repo + vault only. See the PRD for the full spec.
 
 > **Spec:** `docs/prd/harness-interface-dashboard.md`
-> **Build plan + backlog:** `~/Developer/My_Notes/1. Projects/Stakdash/`
+> **Backlog:** [GitHub Issues](https://github.com/hackastak/stakdash/issues) — see [Workflow](#workflow)
+> **Project notes:** `~/Developer/My_Notes/1. Projects/Stakdash/`
 
 ## Prerequisites
 
@@ -58,3 +59,14 @@ stakdash/
 ---
 
 Localhost-only; it acts as you. Don't expose it off the machine.
+
+## Workflow
+
+The backlog lives in **GitHub Issues**. Each issue is worked on its own branch and closed by a PR.
+
+1. Pick an open issue (labels: `phase-2`, `phase-3`, `blocked`, `deferred`).
+2. Branch from `main`: `<type>/<issue#>-<slug>`, e.g. `feat/2-feedback-endpoint`.
+3. Open a PR with `Closes #<n>` so merging closes the issue.
+
+New work goes in as an issue first. The Obsidian vault holds project notes only, not a backlog.
+
