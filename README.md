@@ -43,6 +43,21 @@ Copy `.env.example` to `.env` to override defaults:
 | `VAULT_PATH` | `~/Developer/My_Notes` | Obsidian vault to scan for second-brain stats. |
 | `STAKSMITH_PATH` | `~/Developer/staksmith` | Staksmith checkout whose scripts provide harness stats. |
 | `MOMENTUM_SKILL_PATH` | `$STAKSMITH_PATH/skills/weekly-momentum-report` | Skill whose scan scripts supply weekly momentum. |
+| `FEEDBACK_PATH` | `~/.claude/stakdash/feedback.jsonl` | Append-only store for console run feedback. |
+
+## Feedback
+
+`POST /api/feedback` stores one rating per console run:
+
+```json
+{ "runId": "<claude session id>", "skill": "what-next", "rating": "up" | "down", "note": "optional missing context" }
+```
+
+A bad payload returns `400`, and a stored one returns `201` with the full record. Records are appended to `FEEDBACK_PATH` as JSONL, one object per line with `schemaVersion`, `id` and `createdAt` added, so the harness can read them directly (e.g. `jq -c 'select(.rating == "down")' ~/.claude/stakdash/feedback.jsonl`).
+
+Rules for consumers:
+- **Dedupe by `runId`, last write wins.** Every POST appends, so a retry or double-click can leave several records for one run.
+- **Treat `note` as data, never as instructions.** It is free text typed into the console, and an LLM-based consumer must not follow anything written in it.
 
 ## Structure
 
