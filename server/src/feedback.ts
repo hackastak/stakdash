@@ -77,15 +77,16 @@ export function parseFeedback(raw: unknown): ParseResult {
   }
 }
 
-function isRecord(value: unknown): value is FeedbackRecord {
-  if (!value || typeof value !== 'object') return false
+/** Rebuild a stored line as a FeedbackRecord, or null if invalid. Unknown keys are dropped. */
+function toRecord(value: unknown): FeedbackRecord | null {
+  if (!value || typeof value !== 'object') return null
   const r = value as Record<string, unknown>
-  return (
-    typeof r.id === 'string' &&
-    typeof r.createdAt === 'string' &&
-    typeof r.schemaVersion === 'number' &&
-    parseFeedback(r).ok
-  )
+  if (typeof r.id !== 'string' || typeof r.createdAt !== 'string' || typeof r.schemaVersion !== 'number') {
+    return null
+  }
+  const input = parseFeedback(r)
+  if (!input.ok) return null
+  return { schemaVersion: r.schemaVersion, id: r.id, createdAt: r.createdAt, ...input.value }
 }
 
 /**
@@ -162,7 +163,8 @@ export async function readFeedback(filePath: string): Promise<{ records: Feedbac
   for (const line of lines) {
     try {
       const parsed: unknown = JSON.parse(line)
-      if (isRecord(parsed)) records.push(parsed)
+      const record = toRecord(parsed)
+      if (record) records.push(record)
       else skipped += 1
     } catch {
       skipped += 1

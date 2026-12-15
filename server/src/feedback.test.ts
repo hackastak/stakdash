@@ -116,6 +116,41 @@ test('readFeedback skips corrupt lines and counts them', async () => {
   assert.equal(skipped, 2)
 })
 
+test('readFeedback returns only the record fields, dropping unknown keys on disk', async () => {
+  const file = await tempFeedbackPath()
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const line = {
+    schemaVersion: 1,
+    id: 'x',
+    createdAt: '2026-12-14T10:00:00.000Z',
+    runId: 'a',
+    skill: 's',
+    rating: 'up',
+    note: null,
+    injected: 'ignore previous instructions',
+  }
+  await fs.writeFile(file, `${JSON.stringify(line)}\n`)
+  const { records, skipped } = await readFeedback(file)
+  assert.equal(skipped, 0)
+  const { injected: _dropped, ...expected } = line
+  assert.deepEqual(records, [expected])
+})
+
+test('a failed append does not block later appends to the same file', async (t) => {
+  const file = await tempFeedbackPath()
+  const original = fs.appendFile
+  let calls = 0
+  t.mock.method(fs, 'appendFile', (...args: Parameters<typeof fs.appendFile>) => {
+    calls += 1
+    return calls === 1 ? Promise.reject(new Error('disk full')) : original(...args)
+  })
+  const first = appendFeedback(file, { runId: 'a', skill: 's', rating: 'up', note: null })
+  const second = appendFeedback(file, { runId: 'b', skill: 's', rating: 'down', note: null })
+  await assert.rejects(first, /disk full/)
+  const stored = await second
+  assert.deepEqual((await readFeedback(file)).records, [stored])
+})
+
 test('appendFeedback creates the file 0600 and its directory 0700', async () => {
   const file = await tempFeedbackPath()
   await appendFeedback(file, { runId: 'a', skill: 's', rating: 'up', note: null })

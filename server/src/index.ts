@@ -195,5 +195,6 @@ if (isEntry) {
     console.log(`stakdash → http://${HOST}:${PORT}`)
     console.log(`  vault:     ${VAULT_PATH}`)
     console.log(`  staksmith: ${STAKSMITH_PATH}`)
+    console.log(`  feedback:  ${FEEDBACK_PATH}`)
   })
 }
